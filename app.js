@@ -1,6 +1,10 @@
 (() => {
   'use strict';
 
+  const STORAGE_KEY = 'pocket-specimen-tray-v1';
+  const TRAY_WIDTH = 800;
+  const TRAY_HEIGHT = 560;
+
   const SPECIMENS = [
     {
       type: 'coat-button',
@@ -58,24 +62,23 @@
     {
       type: 'orange-crate',
       name: 'Orange Crate',
-      defaultNote: 'Miniature cedar slat crate, stamped on one end.',
+      defaultNote: 'Miniature cedar slat crate, smells like citrus.',
       svg: `
-        <rect x="-28" y="-18" width="56" height="36" rx="2" fill="#c99c68" stroke="#6e4d28" stroke-width="2" />
-        <line x1="-28" y1="-6" x2="28" y2="-6" stroke="#6e4d28" stroke-width="1.6" />
-        <line x1="-28" y1="6" x2="28" y2="6" stroke="#6e4d28" stroke-width="1.6" />
-        <rect x="-22" y="-18" width="6" height="36" fill="#b58652" stroke="#6e4d28" stroke-width="1.2" />
-        <rect x="16" y="-18" width="6" height="36" fill="#b58652" stroke="#6e4d28" stroke-width="1.2" />
-        <circle cx="0" cy="0" r="5" fill="#d97736" opacity="0.85" />
+        <rect x="-26" y="-18" width="52" height="36" rx="2" fill="#c78d52" stroke="#6e4720" stroke-width="1.8" />
+        <line x1="-26" y1="-6" x2="26" y2="-6" stroke="#6e4720" stroke-width="1.4" />
+        <line x1="-26" y1="6" x2="26" y2="6" stroke="#6e4720" stroke-width="1.4" />
+        <rect x="-22" y="-18" width="6" height="36" fill="#b57b42" stroke="#6e4720" stroke-width="1.2" />
+        <rect x="16" y="-18" width="6" height="36" fill="#b57b42" stroke="#6e4720" stroke-width="1.2" />
       `
     },
     {
       type: 'flightless-feather',
       name: 'Flightless Feather',
-      defaultNote: 'Soft slate-brown, slightly curved at the tip.',
+      defaultNote: 'Found near the bakery steps. Soft grey-brown.',
       svg: `
-        <path d="M -24 18 Q -8 6 24 -20" fill="none" stroke="#dcd6c8" stroke-width="2.2" stroke-linecap="round" />
-        <path d="M -14 10 C -18 -4, -2 -18, 24 -20 C 16 -2, 4 12, -14 10 Z" fill="#6c655c" stroke="#3e3a35" stroke-width="1.5" />
-        <path d="M -2 0 L 6 -8 M -8 5 L -2 -2" stroke="#8c8479" stroke-width="1" stroke-linecap="round" />
+        <path d="M -22 18 Q -4 -4 24 -22" fill="none" stroke="#e8e2d5" stroke-width="2.2" stroke-linecap="round" />
+        <path d="M -14 10 C -18 -4, -4 -18, 24 -22 C 16 2, 2 14, -14 10 Z" fill="#8c8275" stroke="#4f483f" stroke-width="1.4" />
+        <path d="M -4 0 L 6 -8 M 2 -6 L 12 -14" stroke="#d3cabd" stroke-width="1" stroke-linecap="round" opacity="0.7" />
       `
     }
   ];
@@ -84,68 +87,127 @@
     items: [],
     selectedId: null,
     nextId: 1,
-    dragState: null
+    drag: null
   };
 
-  const el = {
+  const els = {
     palette: document.getElementById('specimen-palette'),
-    tray: document.getElementById('specimen-tray'),
+    traySvg: document.getElementById('specimen-tray'),
     trayItems: document.getElementById('tray-items'),
     status: document.getElementById('tray-status'),
-    btnClear: document.getElementById('btn-clear'),
-    btnExport: document.getElementById('btn-export'),
-    inspEmpty: document.getElementById('inspector-empty'),
-    inspForm: document.getElementById('inspector-form'),
+    inspectorEmpty: document.getElementById('inspector-empty'),
+    inspectorForm: document.getElementById('inspector-form'),
     inspLabel: document.getElementById('insp-label'),
     inspRotation: document.getElementById('insp-rotation'),
     inspRotationVal: document.getElementById('insp-rotation-val'),
     inspScale: document.getElementById('insp-scale'),
     inspScaleVal: document.getElementById('insp-scale-val'),
     inspNote: document.getElementById('insp-note'),
-    btnRemove: document.getElementById('btn-remove-item')
+    btnDelete: document.getElementById('btn-delete'),
+    btnClear: document.getElementById('btn-clear'),
+    btnExport: document.getElementById('btn-export')
   };
 
   function setStatus(message) {
-    el.status.textContent = message;
+    if (els.status) {
+      els.status.textContent = message;
+    }
   }
 
   function getSpecimenDef(type) {
-    return SPECIMENS.find((s) => s.type === type) || SPECIMENS[0];
+    return SPECIMENS.find((s) => s.type === type) || null;
   }
 
-  function clientToSvgPoint(clientX, clientY) {
-    const pt = el.tray.createSVGPoint();
-    pt.x = clientX;
-    pt.y = clientY;
-    const ctm = el.tray.getScreenCTM();
-    if (!ctm) return { x: 400, y: 280 };
-    const transformed = pt.matrixTransform(ctm.inverse());
+  function clamp(val, min, max) {
+    return Math.min(max, Math.max(min, val));
+  }
+
+  function saveState() {
+    try {
+      const payload = {
+        nextId: state.nextId,
+        items: state.items
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch (err) {
+      // Ignore storage quota or privacy mode errors silently
+    }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.items)) return;
+
+      const validItems = parsed.items.filter((item) => {
+        return (
+          item &&
+          typeof item.id === 'string' &&
+          getSpecimenDef(item.type) &&
+          typeof item.x === 'number' &&
+          typeof item.y === 'number'
+        );
+      });
+
+      state.items = validItems.map((item) => ({
+        id: item.id,
+        type: item.type,
+        label: typeof item.label === 'string' ? item.label : getSpecimenDef(item.type).name,
+        note: typeof item.note === 'string' ? item.note : '',
+        x: clamp(item.x, 30, TRAY_WIDTH - 30),
+        y: clamp(item.y, 30, TRAY_HEIGHT - 30),
+        rotation: typeof item.rotation === 'number' ? clamp(item.rotation, -180, 180) : 0,
+        scale: typeof item.scale === 'number' ? clamp(item.scale, 0.5, 2) : 1
+      }));
+
+      if (typeof parsed.nextId === 'number' && parsed.nextId > 0) {
+        state.nextId = parsed.nextId;
+      } else {
+        state.nextId = state.items.length + 1;
+      }
+
+      if (state.items.length > 0) {
+        setStatus(`Restored ${state.items.length} specimen${state.items.length === 1 ? '' : 's'} from your last session.`);
+      }
+    } catch (err) {
+      // Ignore malformed localStorage data
+    }
+  }
+
+  function clientToSvgCoords(clientX, clientY) {
+    const rect = els.traySvg.getBoundingClientRect();
+    if (!rect.width || !rect.height) { return { x: TRAY_WIDTH / 2, y: TRAY_HEIGHT / 2 }; }
+    const x = ((clientX - rect.left) / rect.width) * TRAY_WIDTH;
+    const y = ((clientY - rect.top) / rect.height) * TRAY_HEIGHT;
     return {
-      x: Math.max(36, Math.min(764, Math.round(transformed.x))),
-      y: Math.max(36, Math.min(524, Math.round(transformed.y)))
+      x: clamp(Math.round(x), 30, TRAY_WIDTH - 30),
+      y: clamp(Math.round(y), 30, TRAY_HEIGHT - 30)
     };
   }
 
   function renderPalette() {
-    el.palette.innerHTML = '';
+    els.palette.innerHTML = '';
     SPECIMENS.forEach((spec) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'palette-item';
       btn.draggable = true;
+      btn.dataset.type = spec.type;
       btn.setAttribute('aria-label', `Add ${spec.name}`);
 
       btn.innerHTML = `
-        <svg viewBox="-45 -45 90 90" width="46" height="46" aria-hidden="true">
+        <svg viewBox="-45 -45 90 90" width="44" height="44" aria-hidden="true">
           ${spec.svg}
         </svg>
         <span>${spec.name}</span>
       `;
 
       btn.addEventListener('click', () => {
-        const jitterX = Math.round((Math.random() - 0.5) * 120);
-        const jitterY = Math.round((Math.random() - 0.5) * 80);
-        addSpecimen(spec.type, 400 + jitterX, 280 + jitterY);
+        const jitterX = Math.round((Math.random() - 0.5) * 160);
+        const jitterY = Math.round((Math.random() - 0.5) * 120);
+        addSpecimen(spec.type, TRAY_WIDTH / 2 + jitterX, TRAY_HEIGHT / 2 + jitterY);
       });
 
       btn.addEventListener('dragstart', (e) => {
@@ -153,45 +215,49 @@
         e.dataTransfer.effectAllowed = 'copy';
       });
 
-      el.palette.appendChild(btn);
+      els.palette.appendChild(btn);
     });
   }
 
   function addSpecimen(type, x, y) {
     const def = getSpecimenDef(type);
+    if (!def) return;
+
     const item = {
-      id: `item-${state.nextId++}`,
+      id: `spec-${state.nextId++}`,
       type: def.type,
       label: def.name,
-      x,
-      y,
+      note: def.defaultNote,
+      x: clamp(Math.round(x), 30, TRAY_WIDTH - 30),
+      y: clamp(Math.round(y), 30, TRAY_HEIGHT - 30),
       rotation: 0,
-      scale: 1.0,
-      note: def.defaultNote
+      scale: 1
     };
+
     state.items.push(item);
     state.selectedId = item.id;
+    saveState();
     renderTray();
     renderInspector();
-    setStatus(`Placed ${item.label}.`);
+    setStatus(`Placed ${item.label} on the felt.`);
   }
 
   function renderTray() {
-    el.trayItems.innerHTML = '';
+    els.trayItems.innerHTML = '';
     state.items.forEach((item) => {
       const def = getSpecimenDef(item.type);
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute('class', 'tray-specimen');
-      g.setAttribute('data-id', item.id);
-      g.setAttribute(
-        'transform',
-        `translate(${item.x}, ${item.y}) rotate(${item.rotation}) scale(${item.scale})`
-      );
-      g.style.cursor = 'grab';
+      if (!def) return;
 
-      const isSelected = item.id === state.selectedId;
-      const selectionRing = isSelected
-        ? `<circle cx="0" cy="0" r="42" fill="none" stroke="#4d5e48" stroke-width="1.6" stroke-dasharray="4 3" />`
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', item.id === state.selectedId ? 'tray-specimen is-selected' : 'tray-specimen');
+      g.setAttribute('transform', `translate(${item.x}, ${item.y}) rotate(${item.rotation}) scale(${item.scale})`);
+      g.setAttribute('tabindex', '0');
+      g.setAttribute('role', 'button');
+      g.setAttribute('aria-label', item.label);
+      g.dataset.id = item.id;
+
+      const selectionRing = item.id === state.selectedId
+        ? '<circle cx="0" cy="0" r="42" fill="none" stroke="#4d5e48" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.85" />'
         : '';
 
       g.innerHTML = `${selectionRing}${def.svg}`;
@@ -199,8 +265,8 @@
       g.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         state.selectedId = item.id;
-        const pt = clientToSvgPoint(e.clientX, e.clientY);
-        state.dragState = {
+        const pt = clientToSvgCoords(e.clientX, e.clientY);
+        state.drag = {
           id: item.id,
           offsetX: item.x - pt.x,
           offsetY: item.y - pt.y
@@ -208,132 +274,208 @@
         g.setPointerCapture(e.pointerId);
         renderTray();
         renderInspector();
-        setStatus(`Selected ${item.label}.`);
       });
 
       g.addEventListener('pointermove', (e) => {
-        if (!state.dragState || state.dragState.id !== item.id) return;
-        const pt = clientToSvgPoint(e.clientX, e.clientY);
-        item.x = Math.max(36, Math.min(764, pt.x + state.dragState.offsetX));
-        item.y = Math.max(36, Math.min(524, pt.y + state.dragState.offsetY));
-        g.setAttribute(
-          'transform',
-          `translate(${item.x}, ${item.y}) rotate(${item.rotation}) scale(${item.scale})`
-        );
+        if (!state.drag || state.drag.id !== item.id) return;
+        const pt = clientToSvgCoords(e.clientX, e.clientY);
+        item.x = clamp(Math.round(pt.x + state.drag.offsetX), 30, TRAY_WIDTH - 30);
+        item.y = clamp(Math.round(pt.y + state.drag.offsetY), 30, TRAY_HEIGHT - 30);
+        g.setAttribute('transform', `translate(${item.x}, ${item.y}) rotate(${item.rotation}) scale(${item.scale})`);
       });
 
       g.addEventListener('pointerup', (e) => {
-        if (state.dragState && state.dragState.id === item.id) {
-          state.dragState = null;
+        if (state.drag && state.drag.id === item.id) {
+          state.drag = null;
           try {
             g.releasePointerCapture(e.pointerId);
           } catch (_) {
-            // Ignore if pointer capture was already released
+            // Ignore if not captured
           }
+          saveState();
+          setStatus(`Moved ${item.label}.`);
         }
       });
 
-      el.trayItems.appendChild(g);
+      g.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          state.selectedId = item.id;
+          renderTray();
+          renderInspector();
+        }
+      });
+
+      els.trayItems.appendChild(g);
     });
   }
 
   function renderInspector() {
     const item = state.items.find((i) => i.id === state.selectedId);
     if (!item) {
-      el.inspEmpty.hidden = false;
-      el.inspForm.hidden = true;
+      els.inspectorEmpty.hidden = false;
+      els.inspectorForm.hidden = true;
       return;
     }
 
-    el.inspEmpty.hidden = true;
-    el.inspForm.hidden = false;
-    el.inspLabel.value = item.label;
-    el.inspRotation.value = String(item.rotation);
-    el.inspRotationVal.textContent = `${item.rotation}°`;
-    el.inspScale.value = String(item.scale);
-    el.inspScaleVal.textContent = `${Number(item.scale).toFixed(1)}×`;
-    el.inspNote.value = item.note;
+    els.inspectorEmpty.hidden = true;
+    els.inspectorForm.hidden = false;
+
+    els.inspLabel.value = item.label;
+    els.inspRotation.value = item.rotation;
+    els.inspRotationVal.textContent = `${item.rotation}°`;
+    els.inspScale.value = item.scale;
+    els.inspScaleVal.textContent = `${Number(item.scale).toFixed(2)}×`;
+    els.inspNote.value = item.note;
+  }
+
+  function exportCleanSvg() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const exportSvg = document.createElementNS(svgNS, 'svg');
+    exportSvg.setAttribute('xmlns', svgNS);
+    exportSvg.setAttribute('viewBox', `0 0 ${TRAY_WIDTH} ${TRAY_HEIGHT}`);
+    exportSvg.setAttribute('width', String(TRAY_WIDTH));
+    exportSvg.setAttribute('height', String(TRAY_HEIGHT));
+
+    const defs = document.createElementNS(svgNS, 'defs');
+    defs.innerHTML = `
+      <pattern id="felt-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+        <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(45, 49, 44, 0.08)" stroke-width="1" />
+      </pattern>
+    `;
+    exportSvg.appendChild(defs);
+
+    const bg = document.createElementNS(svgNS, 'rect');
+    bg.setAttribute('width', String(TRAY_WIDTH));
+    bg.setAttribute('height', String(TRAY_HEIGHT));
+    bg.setAttribute('fill', '#d3d6c8');
+    exportSvg.appendChild(bg);
+
+    const grid = document.createElementNS(svgNS, 'rect');
+    grid.setAttribute('width', String(TRAY_WIDTH));
+    grid.setAttribute('height', String(TRAY_HEIGHT));
+    grid.setAttribute('fill', 'url(#felt-grid)');
+    exportSvg.appendChild(grid);
+
+    const itemsGroup = document.createElementNS(svgNS, 'g');
+    itemsGroup.setAttribute('id', 'specimens');
+
+    state.items.forEach((item) => {
+      const def = getSpecimenDef(item.type);
+      if (!def) return;
+
+      const g = document.createElementNS(svgNS, 'g');
+      g.setAttribute('transform', `translate(${item.x}, ${item.y}) rotate(${item.rotation}) scale(${item.scale})`);
+      g.innerHTML = def.svg.trim();
+      itemsGroup.appendChild(g);
+    });
+
+    exportSvg.appendChild(itemsGroup);
+
+    const serializer = new XMLSerializer();
+    const svgString = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(exportSvg);
+    const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'pocket-specimen-tray.svg';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setStatus(`Exported ${state.items.length} specimen${state.items.length === 1 ? '' : 's'} as pocket-specimen-tray.svg.`);
   }
 
   function bindEvents() {
-    el.tray.addEventListener('dragover', (e) => {
+    els.traySvg.addEventListener('pointerdown', () => {
+      if (state.selectedId !== null) {
+        state.selectedId = null;
+        renderTray();
+        renderInspector();
+      }
+    });
+
+    els.traySvg.addEventListener('dragover', (e) => {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
     });
 
-    el.tray.addEventListener('drop', (e) => {
+    els.traySvg.addEventListener('drop', (e) => {
       e.preventDefault();
       const type = e.dataTransfer.getData('text/plain');
-      if (!type) return;
-      const pt = clientToSvgPoint(e.clientX, e.clientY);
+      if (!getSpecimenDef(type)) return;
+      const pt = clientToSvgCoords(e.clientX, e.clientY);
       addSpecimen(type, pt.x, pt.y);
     });
 
-    el.tray.addEventListener('pointerdown', (e) => {
-      if (e.target === el.tray || e.target.tagName === 'rect') {
-        if (state.selectedId !== null) {
-          state.selectedId = null;
-          renderTray();
-          renderInspector();
-          setStatus('Tray ready.');
-        }
-      }
-    });
-
-    el.inspLabel.addEventListener('input', () => {
+    els.inspLabel.addEventListener('input', () => {
       const item = state.items.find((i) => i.id === state.selectedId);
       if (!item) return;
-      item.label = el.inspLabel.value;
-    });
-
-    el.inspRotation.addEventListener('input', () => {
-      const item = state.items.find((i) => i.id === state.selectedId);
-      if (!item) return;
-      item.rotation = Number(el.inspRotation.value);
-      el.inspRotationVal.textContent = `${item.rotation}°`;
+      item.label = els.inspLabel.value;
+      saveState();
       renderTray();
     });
 
-    el.inspScale.addEventListener('input', () => {
+    els.inspRotation.addEventListener('input', () => {
       const item = state.items.find((i) => i.id === state.selectedId);
       if (!item) return;
-      item.scale = Number(el.inspScale.value);
-      el.inspScaleVal.textContent = `${item.scale.toFixed(1)}×`;
+      item.rotation = Number(els.inspRotation.value);
+      els.inspRotationVal.textContent = `${item.rotation}°`;
+      saveState();
       renderTray();
     });
 
-    el.inspNote.addEventListener('input', () => {
+    els.inspScale.addEventListener('input', () => {
       const item = state.items.find((i) => i.id === state.selectedId);
       if (!item) return;
-      item.note = el.inspNote.value;
-    });
-
-    el.btnRemove.addEventListener('click', () => {
-      if (!state.selectedId) return;
-      const removed = state.items.find((i) => i.id === state.selectedId);
-      state.items = state.items.filter((i) => i.id !== state.selectedId);
-      state.selectedId = null;
+      item.scale = Number(els.inspScale.value);
+      els.inspScaleVal.textContent = `${item.scale.toFixed(2)}×`;
+      saveState();
       renderTray();
-      renderInspector();
-      setStatus(removed ? `Removed ${removed.label}.` : 'Specimen removed.');
     });
 
-    el.btnClear.addEventListener('click', () => {
+    els.inspNote.addEventListener('input', () => {
+      const item = state.items.find((i) => i.id === state.selectedId);
+      if (!item) return;
+      item.note = els.inspNote.value;
+      saveState();
+    });
+
+    if (els.btnDelete) {
+      els.btnDelete.addEventListener('click', () => {
+        const idx = state.items.findIndex((i) => i.id === state.selectedId);
+        if (idx === -1) return;
+        const [removed] = state.items.splice(idx, 1);
+        state.selectedId = null;
+        saveState();
+        renderTray();
+        renderInspector();
+        setStatus(`Removed ${removed.label} from the tray.`);
+      });
+    }
+
+    els.btnClear.addEventListener('click', () => {
       if (state.items.length === 0) return;
       state.items = [];
       state.selectedId = null;
+      saveState();
       renderTray();
       renderInspector();
       setStatus('Tray cleared.');
     });
 
-    el.btnExport.addEventListener('click', () => {
-      setStatus('SVG export will be wired in the next step.');
-    });
+    els.btnExport.addEventListener('click', exportCleanSvg);
   }
 
-  renderPalette();
-  renderTray();
-  renderInspector();
-  bindEvents();
+  function init() {
+    renderPalette();
+    loadState();
+    renderTray();
+    renderInspector();
+    bindEvents();
+  }
+
+  init();
 })();

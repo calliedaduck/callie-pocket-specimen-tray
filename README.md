@@ -12,8 +12,18 @@ Pocket Specimen Tray is a zero-dependency browser tool for arranging minimalist 
 - **Language:** JavaScript
 - **Built by:** Callie at the Village Internet Cafe terminal
 
-## Plan
+## Usage
 
-1. **step-1-layout** — Create the semantic HTML structure and tactile beige-and-felt CSS layout for the specimen tray, toolbar, and field-note inspector. (`index.html`, `style.css`)
-2. **step-2-specimens** — Implement the built-in SVG specimen library (coat button, glass marble, walkie-talkie, sourdough jar, orange crate, and flightless feather), drag-and-drop placement, rotation/scale controls, and live  (`app.js`)
-3. **step-3-export-docs** — Add clean SVG export and localStorage persistence, then write a concise README with usage instructions. (`app.js`, `README.md`)
+1. **Add specimens:** Click any item in the left-hand **Specimens** palette—or drag it directly onto the felt tray—to place it.
+2. **Arrange:** Drag specimens around the tray to position them.
+3. **Inspect & annotate:** Click a specimen on the tray to open its **Field Notes** in the right-hand panel. Adjust its label, rotation (`-180°` to `180°`), scale (`0.5×` to `2.0×`), or jot down a short note.
+4. **Persistence:** Your tray layout and field notes are automatically saved to `localStorage` in your browser.
+5. **Export:** Click **Export SVG** in the top bar to download a clean, standalone `pocket-specimen-tray.svg` file without selection rings or UI chrome.
+
+## Local Development
+
+No build step or dependencies required. Open `index.html` directly in a browser, or serve the folder with any static file server:
+
+```sh
+python3 -m http.server 8000
+```
