@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pocket Specimen Tray</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Pocket Specimen Tray</h1>
+        <p class="subtitle">Quietly arranged oddities, felt-lined.</p>
+      </div>
+      <div class="topbar-actions" role="toolbar" aria-label="Tray actions">
+        <button type="button" id="btn-clear" class="btn btn-secondary">Clear Tray</button>
+        <button type="button" id="btn-export" class="btn btn-primary">Export SVG</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="panel palette-panel" aria-label="Specimen library">
+        <h2 class="panel-title">Specimens</h2>
+        <p class="panel-hint">Click or drag onto the felt.</p>
+        <div id="specimen-palette" class="palette-grid" role="list">
+          <!-- Populated by app.js -->
+        </div>
+      </aside>
+
+      <section class="tray-stage" aria-label="Specimen tray">
+        <div class="tray-frame">
+          <div class="tray-felt">
+            <svg
+              id="specimen-tray"
+              class="tray-svg"
+              viewBox="0 0 800 560"
+              xmlns="http://www.w3.org/2000/svg"
+              role="img"
+              aria-label="Interactive felt specimen tray"
+            >
+              <defs>
+                <pattern id="felt-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                  <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(45, 49, 44, 0.08)" stroke-width="1" />
+                </pattern>
+              </defs>
+              <rect width="800" height="560" fill="url(#felt-grid)" />
+              <g id="tray-items"></g>
+            </svg>
+          </div>
+        </div>
+        <p class="tray-status" id="tray-status" aria-live="polite">Tray ready. Select a specimen to begin.</p>
+      </section>
+
+      <aside class="panel inspector-panel" aria-label="Field-note inspector">
+        <h2 class="panel-title">Field Notes</h2>
+        <div id="inspector-empty" class="inspector-empty">
+          <p>Select a specimen on the tray to adjust its angle, scale, or jot down a quiet note.</p>
+        </div>
+        <form id="inspector-form" class="inspector-form" hidden>
+          <div class="field-group">
+            <label for="insp-label">Specimen</label>
+            <input type="text" id="insp-label" name="label" maxlength="40" placeholder="Unnamed oddity">
+          </div>
+
+          <div class="field-group">
+            <label for="insp-rotation">Rotation <span id="insp-rotation-val" class="mono-val">0°</span></label>
+            <input type="range" id="insp-rotation" name="rotation" min="-180" max="180" value="0">
+          </div>
+
+          <div class="field-group">
+            <label for="insp-scale">Scale <span id="insp-scale-val" class="mono-val">1.0×</span></label>
+            <input type="range" id="insp-scale" name="scale" min="0.5" max="2.0" step="0.1" value="1.0">
+          </div>
+
+          <div class="field-group">
+            <label for="insp-note">Field Note</label>
+            <textarea id="insp-note" name="note" rows="4" maxlength="180" placeholder="Found near the bakery steps..."></textarea>
+          </div>
+
+          <div class="inspector-actions">
+            <button type="button" id="btn-remove-item" class="btn btn-danger">Remove</button>
+          </div>
+        </form>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>
